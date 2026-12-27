@@ -7,6 +7,9 @@
 <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
 <img src="https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest" />
 
+
+**Live demo:** https://dev-job-tracker-lake.vercel.app
+
 </div>
 
 ## Problem
