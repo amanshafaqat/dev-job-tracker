@@ -1,34 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { filterJobs, groupByStatus, jobStats, SAMPLE_JOBS } from "../src/lib/jobs";
+import {
+  deadlineState, filterJobs, groupByStatus, jobStats, jobsToCsv,
+  normalizeJob, parseImportedJobs, SAMPLE_JOBS, sortJobs,
+} from "../src/lib/jobs";
+
+const all = { query: "", status: "All", workType: "All", company: "All" } as const;
 
 describe("filterJobs", () => {
-  it("searches company, role and location", () => {
-    const result = filterJobs(SAMPLE_JOBS, { query: "qa", status: "All", workType: "All" });
-    expect(result).toHaveLength(1);
-    expect(result[0].company).toBe("Remote Works");
+  it("searches company, role, location and notes", () => {
+    expect(filterJobs(SAMPLE_JOBS, { ...all, query: "qa" }).map((j) => j.company))
+      .toContain("Remote Works");
+    expect(filterJobs(SAMPLE_JOBS, { ...all, query: "relocation" })).toHaveLength(1);
   });
 
-  it("filters by status and work type together", () => {
+  it("filters by status, work type and company together", () => {
     const result = filterJobs(SAMPLE_JOBS, {
-      query: "",
-      status: "Saved",
-      workType: "Onsite",
+      query: "", status: "Saved", workType: "Onsite", company: "City Software",
     });
     expect(result.map((j) => j.company)).toEqual(["City Software"]);
+    expect(filterJobs(SAMPLE_JOBS, { ...all, company: "Nordic Cloud" })).toHaveLength(1);
+  });
+});
+
+describe("sortJobs", () => {
+  it("sorts by deadline soonest, jobs without deadline last", () => {
+    const sorted = sortJobs(SAMPLE_JOBS, "deadline");
+    expect(sorted[0].deadline).toBe("2026-12-28");
+    expect(sorted[sorted.length - 1].deadline).toBeUndefined();
+  });
+
+  it("sorts by company and by salary", () => {
+    expect(sortJobs(SAMPLE_JOBS, "company")[0].company).toBe("City Software");
+    expect(sortJobs(SAMPLE_JOBS, "salary-desc")[0].salary).toContain("90,000");
+  });
+});
+
+describe("deadlineState", () => {
+  const today = new Date(2026, 11, 29);
+  it("flags overdue and due-soon active jobs", () => {
+    const overdue = SAMPLE_JOBS.find((j) => j.id === "sample-2")!;
+    const soon = SAMPLE_JOBS.find((j) => j.id === "sample-1")!;
+    expect(deadlineState(overdue, today)).toBe("overdue");
+    expect(deadlineState(soon, today)).toBe("due-soon");
+  });
+
+  it("closed jobs are never overdue", () => {
+    const offer = { ...SAMPLE_JOBS[4], deadline: "2026-01-01" };
+    expect(deadlineState(offer, today)).toBe("closed");
+    expect(deadlineState(SAMPLE_JOBS[5], today)).toBe("none");
   });
 });
 
 describe("jobStats", () => {
-  it("counts the pipeline and response rate", () => {
-    const stats = jobStats(SAMPLE_JOBS);
-    expect(stats.total).toBe(3);
-    expect(stats.applied).toBe(2);
+  it("counts pipeline, rates and deadline alerts", () => {
+    const stats = jobStats(SAMPLE_JOBS, new Date(2026, 11, 29));
+    expect(stats.total).toBe(6);
+    expect(stats.applied).toBe(5);
     expect(stats.interviews).toBe(1);
-    expect(stats.responseRate).toBe(50);
+    expect(stats.offers).toBe(1);
+    expect(stats.responseRate).toBe(40);
+    expect(stats.overdue).toBe(1);
+    expect(stats.dueSoon).toBe(2); // 2027-01-02 and 2027-01-05 are both within 7 days
   });
 
   it("handles an empty list", () => {
     expect(jobStats([]).responseRate).toBe(0);
+    expect(jobStats([]).total).toBe(0);
   });
 });
 
@@ -36,6 +73,34 @@ describe("groupByStatus", () => {
   it("groups every job under its status", () => {
     const groups = groupByStatus(SAMPLE_JOBS);
     expect(groups.Interview).toHaveLength(1);
-    expect(groups.Offer).toHaveLength(0);
+    expect(groups.Offer).toHaveLength(1);
+    expect(Object.values(groups).flat()).toHaveLength(SAMPLE_JOBS.length);
+  });
+});
+
+describe("export and import", () => {
+  it("exports CSV with quoted, escaped cells", () => {
+    const csv = jobsToCsv([{ ...SAMPLE_JOBS[0], company: 'A "quoted", Co' }]);
+    expect(csv.split("\n")[0]).toContain('"Company"');
+    expect(csv).toContain('"A ""quoted"", Co"');
+  });
+
+  it("imports valid JSON and rejects junk", () => {
+    const imported = parseImportedJobs(JSON.stringify([SAMPLE_JOBS[0]]));
+    expect(imported).toHaveLength(1);
+    expect(imported[0].id).not.toBe(SAMPLE_JOBS[0].id);
+    expect(() => parseImportedJobs('{"nope":1}')).toThrow();
+    expect(() => parseImportedJobs('[{"company":""}]')).toThrow();
+  });
+
+  it("normalizeJob migrates old records and drops unsafe links", () => {
+    const job = normalizeJob({
+      id: "old-1", company: "Old Co", role: "Developer", location: "Lahore",
+      workType: "Onsite", status: "Applied", appliedOn: "2026-12-01",
+      link: "javascript:alert(1)",
+    });
+    expect(job?.priority).toBe("Medium");
+    expect(job?.link).toBeUndefined();
+    expect(normalizeJob({ company: "", role: "" })).toBeNull();
   });
 });
