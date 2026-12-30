@@ -28,7 +28,7 @@ A dark sidebar with section navigation and data controls, beside a light workspa
 - **Deadline radar**: overdue and due-within-7-days jobs listed soonest first, with red and amber highlighting on cards and in the table; closed jobs (Offer, Rejected) never count as overdue
 - **Search, filter, sort**: search across company, role, location, notes, salary and source; filter by company, status and work type together; sort by deadline, applied date, company or salary
 - **Board and table views**: Kanban-style columns for every stage, or a dense table for scanning many applications
-- **Backup and restore**: export CSV, export JSON, import JSON (validated, fresh ids, unsafe links dropped), reset clearly-labelled sample data, clear all data
+- **Backup and restore**: export CSV, export JSON, import JSON or CSV (validated, fresh ids, unsafe links dropped; CSV import reads this app's own export back in, quoted commas and multi-line notes included), reset clearly-labelled sample data, clear all data
 - **Persistence**: `localStorage`, with automatic migration of older saved records that lack the newer fields
 - **Safe rendering**: React text rendering only, no `innerHTML` with user input; job links must be http(s) and open with `rel="noreferrer"`
 
@@ -57,7 +57,7 @@ All business logic lives in pure functions in `src/lib/jobs.ts`, separate from R
 
 ## Test coverage
 
-12 Vitest tests, all passing, plus a strict TypeScript production build.
+15 Vitest tests, all passing, plus a strict TypeScript production build.
 
 | Logic | Tested cases |
 | --- | --- |
@@ -66,7 +66,7 @@ All business logic lives in pure functions in `src/lib/jobs.ts`, separate from R
 | `deadlineState` | Overdue, due soon, closed jobs never overdue, no deadline |
 | `jobStats` | Pipeline counts, response rate, overdue/due-soon counts, empty list |
 | `groupByStatus` | Every job grouped under its status |
-| Export / import | CSV quoting and escaping; JSON import validation; old-record migration; unsafe `javascript:` links dropped |
+| Export / import | CSV quoting and escaping; CSV import round-trip, header aliases, invalid rows skipped; JSON import validation; old-record migration; unsafe `javascript:` links dropped |
 
 ## Setup
 
@@ -92,7 +92,6 @@ No environment variables and no backend are needed. Your data is stored under th
 
 - Backend sync using my Secure Auth API (JWT + RBAC)
 - Charts for applications per week and response rate over time
-- CSV import in addition to JSON import
 - Email or calendar reminders for follow-up dates
 
 ## What I learned

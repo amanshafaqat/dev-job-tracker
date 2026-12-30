@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deadlineState, filterJobs, groupByStatus, jobStats, jobsToCsv,
-  normalizeJob, parseImportedJobs, SAMPLE_JOBS, sortJobs,
+  normalizeJob, parseCsvJobs, parseImportedJobs, SAMPLE_JOBS, sortJobs,
 } from "../src/lib/jobs";
 
 const all = { query: "", status: "All", workType: "All", company: "All" } as const;
@@ -102,5 +102,36 @@ describe("export and import", () => {
     expect(job?.priority).toBe("Medium");
     expect(job?.link).toBeUndefined();
     expect(normalizeJob({ company: "", role: "" })).toBeNull();
+  });
+});
+
+describe("CSV import", () => {
+  it("round-trips the app's own CSV export, including quoted commas and newlines", () => {
+    const original = { ...SAMPLE_JOBS[0], company: 'A "quoted", Co', notes: "Line one\nLine two, with comma" };
+    const imported = parseCsvJobs(jobsToCsv([original]));
+    expect(imported).toHaveLength(1);
+    expect(imported[0].company).toBe('A "quoted", Co');
+    expect(imported[0].notes).toBe("Line one\nLine two, with comma");
+    expect(imported[0].status).toBe(original.status);
+    expect(imported[0].id).not.toBe(original.id);
+  });
+
+  it("accepts header aliases, skips invalid rows and drops unsafe links", () => {
+    const csv = [
+      "Company,Title,URL,Status",
+      "Acme,Frontend Developer,javascript:alert(1),Applied",
+      ",Missing company,https://example.com,Applied",
+      "Beta,QA Engineer,https://example.com/jobs/1,Interview",
+    ].join("\r\n");
+    const imported = parseCsvJobs(csv);
+    expect(imported.map((j) => j.company)).toEqual(["Acme", "Beta"]);
+    expect(imported[0].link).toBeUndefined();
+    expect(imported[1].link).toBe("https://example.com/jobs/1");
+  });
+
+  it("rejects empty files and CSV without Company and Role headers", () => {
+    expect(() => parseCsvJobs("")).toThrow();
+    expect(() => parseCsvJobs("Name,City\nAcme,Lahore")).toThrow(/Company and Role/);
+    expect(() => parseCsvJobs("Company,Role\n,")).toThrow();
   });
 });

@@ -156,6 +156,67 @@ export function parseImportedJobs(text: string): Job[] {
   return jobs.map((j) => ({ ...j, id: crypto.randomUUID() }));
 }
 
+/** Split CSV text into rows of cells, honouring quoted commas, escaped
+ *  quotes ("") and newlines inside quoted cells. Handles CRLF and a BOM. */
+export function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  const src = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === "") {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell); cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((c) => c.trim() !== "")) rows.push(row);
+      row = [];
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+const CSV_HEADER_FIELDS: Record<string, string> = {
+  company: "company", role: "role", title: "role", location: "location",
+  "work type": "workType", worktype: "workType", status: "status",
+  priority: "priority", "applied on": "appliedOn", appliedon: "appliedOn",
+  "applied date": "appliedOn", deadline: "deadline", salary: "salary",
+  source: "source", link: "link", url: "link", notes: "notes",
+};
+
+/** Import jobs from CSV with a header row, e.g. this app's own CSV export.
+ *  Rows without a company and role are skipped; unsafe links are dropped
+ *  by normalizeJob, and every imported job gets a fresh id. */
+export function parseCsvJobs(text: string): Job[] {
+  const rows = parseCsvRows(text);
+  if (rows.length === 0) throw new Error("That CSV file is empty.");
+  const fields = rows[0].map((h) => CSV_HEADER_FIELDS[h.trim().toLowerCase()] ?? "");
+  if (!fields.includes("company") || !fields.includes("role")) {
+    throw new Error("CSV needs a header row with Company and Role columns.");
+  }
+  const jobs = rows.slice(1)
+    .map((cells) => {
+      const raw: Record<string, string> = {};
+      fields.forEach((field, i) => { if (field) raw[field] = cells[i] ?? ""; });
+      return normalizeJob(raw);
+    })
+    .filter((j): j is Job => j !== null);
+  if (jobs.length === 0) throw new Error("No valid jobs found in that CSV file.");
+  return jobs.map((j) => ({ ...j, id: crypto.randomUUID() }));
+}
+
 export const SAMPLE_JOBS: Job[] = [
   { id: "sample-1", company: "Example Labs", role: "Junior Frontend Developer", location: "Lahore", workType: "Hybrid", status: "Interview", priority: "High", appliedOn: "2026-12-20", deadline: "2027-01-02", salary: "PKR 90,000 / month", source: "Company careers page", notes: "Sample data. Technical interview scheduled. Prepare a React and TypeScript project walkthrough." },
   { id: "sample-2", company: "Remote Works", role: "QA Engineer (Entry Level)", location: "Remote", workType: "Remote", status: "Applied", priority: "Medium", appliedOn: "2026-12-22", deadline: "2026-12-28", salary: "USD 1,200 / month", source: "Remote job board", notes: "Sample data. Follow up if there is no reply after the deadline." },

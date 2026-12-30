@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { JobCard, deadlineLabel } from "./components/JobCard";
 import { JobForm } from "./components/JobForm";
 import {
-  deadlineState, filterJobs, groupByStatus, jobStats, jobsToCsv, parseImportedJobs,
+  deadlineState, filterJobs, groupByStatus, jobStats, jobsToCsv, parseCsvJobs, parseImportedJobs,
   SAMPLE_JOBS, sortJobs, STATUSES,
   type Job, type SortKey, type Status, type WorkType,
 } from "./lib/jobs";
@@ -81,7 +81,8 @@ export default function App() {
     event.target.value = "";
     if (!file) return;
     try {
-      const imported = parseImportedJobs(await file.text());
+      const text = await file.text();
+      const imported = file.name.toLowerCase().endsWith(".csv") ? parseCsvJobs(text) : parseImportedJobs(text);
       setJobs((prev) => [...imported, ...prev]);
       setNotice(`Imported ${imported.length} job${imported.length === 1 ? "" : "s"} from ${file.name}.`);
     } catch (err) {
@@ -115,8 +116,8 @@ export default function App() {
           <h2>Data controls</h2>
           <button type="button" className="btn side" onClick={() => download("dev-job-tracker.csv", jobsToCsv(jobs), "text/csv")}>Export CSV</button>
           <button type="button" className="btn side" onClick={() => download("dev-job-tracker.json", JSON.stringify(jobs, null, 2), "application/json")}>Export JSON</button>
-          <button type="button" className="btn side" onClick={() => fileRef.current?.click()}>Import JSON</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} aria-label="Import jobs JSON file" />
+          <button type="button" className="btn side" onClick={() => fileRef.current?.click()}>Import JSON / CSV</button>
+          <input ref={fileRef} type="file" accept="application/json,.json,text/csv,.csv" hidden onChange={importFile} aria-label="Import jobs JSON or CSV file" />
           <button type="button" className="btn side" onClick={resetSample}>Reset sample data</button>
           <button type="button" className="btn side danger-side" onClick={clearAll}>Clear all data</button>
           <p>Data stays in this browser. Export a backup before clearing.</p>
